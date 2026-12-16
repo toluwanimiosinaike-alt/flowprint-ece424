@@ -56,7 +56,7 @@ tshark --version
 > `pip freeze > requirements_n05.txt`
 > The upstream `requirements.txt` pins old versions (e.g. `numpy==1.22.0`, `scikit_learn==0.23.2`) that do not match our Python 3.15 environment, so it is not the right file to install from.
 >
-> **TODO (Alex, Jordan):** if you ran on a different machine or Python version, add a row for your setup.
+The observation-window experiment was also prepared in a separate Python 3.13 environment. Alex's setup used Python 3.13.14 with the dependencies pinned in `requirements-member-b.txt`; TShark 4.6.9 was used for bounded archive preprocessing. The reported canonical metrics used `PYTHONHASHSEED=0`.
 
 **Reproducibility setting.** FlowPrint's clustering iterates over Python sets, whose order depends on Python's hash seed. Set it before every run to get the reported numbers exactly:
 
@@ -75,7 +75,10 @@ $env:PYTHONHASHSEED = "0"
 │   ├── recognition/
 │   │   ├── recognition.py           <- authors' recognition script, unchanged except as noted in §4
 │   │   ├── recognition_split.py     <- Experiment 1: recognition with the train/test split restored
-│   │   └── ...                      <- Experiment 2 files (TODO Alex: list them)
+│   │   ├── observation_window.py    <- Experiment 2: paired 30-s/10-s held-out evaluation
+│   │   ├── preprocess_andrubis_sample.py <- Experiment 2: bounded Andrubis archive preprocessing
+│   │   ├── member_b_contribution.md <- Experiment 2 evidence and implementation summary
+│   │   └── observation_window_protocol.md <- Experiment 2 protocol and reproducibility details
 │   └── training_size/               <- Experiment 3 files (TODO Jordan: list them)
 ├── prep_andrubis_ndss.py            <- Experiment 1: Andrubis captures -> labelled flows
 ├── results/
@@ -85,7 +88,8 @@ $env:PYTHONHASHSEED = "0"
 └── ...
 ```
 
-> **TODO (Alex, Jordan):** replace the `...` lines with your files and a one-line purpose for each.
+
+> **TODO (Jordan):** replace the remaining `...` lines with your files and a one-line purpose for each.
 
 ## 4. Changes to the upstream code
 
@@ -99,7 +103,8 @@ $env:PYTHONHASHSEED = "0"
 | `flowprint/*.py` | Explanatory comments and docstrings | Study notes | No |
 | `experiments/recognition/recognition_split.py` (new) | Copy of `recognition.py` with the three-line early `return` (marked `# TODO remove`) commented out | The released script trains and tests on the same flows | **Yes**: this is the fix behind the reported baseline (see §5) |
 
-> **TODO (Alex, Jordan):** add a row for any change you made to upstream files. New files you added don't need a row; list them in §3.
+
+> **TODO (Jordan):** add a row for any change you made to upstream files. New files you added don't need a row; list them in §3.
 
 ## 5. Experiment 1: Baseline reproduction (Tolu)
 
@@ -135,14 +140,64 @@ Parameters are the paper's defaults: batch 300 s, activity window 30 s, correlat
 
 ## 6. Experiment 2: Observation window (Alex)
 
-> **TODO (Alex):** fill in each item below.
->
-> - **Question.** One sentence.
-> - **Data.** Which flows (file, count, apps); how they were split (e.g. chronological 60/20/20 train/validation/test, with counts).
-> - **What was varied.** Which parameter (activity window `-w` and/or batch length `-b`) and its values. Say which one counts as the "observation window" and why.
-> - **Run.** Exact commands from the repository root, including `$env:PYTHONHASHSEED` if used.
-> - **Expected output.** Table of the numbers in the report (test and validation accuracy and weighted F1 per setting), with the log file each comes from.
-> - **Self-test.** What the synthetic split self-test checks and the command to run it.
+**Question.** Does shortening FlowPrint's activity-correlation window from 30 seconds to 10 seconds reduce app-recognition accuracy and weighted F1?
+
+**Data.** We used a bounded sample of 32 Andrubis captures preprocessed with TShark into 885 flows across 32 APK-hash labels. We excluded labels with fewer than three flows, leaving 881 flows across 30 labels. Per-label flows were sorted chronologically and divided into a 60/20/20 train, validation, and test split:
+
+| Partition | Flows |
+|---|---:|
+| Training | 517 |
+| Validation | 164 |
+| Test | 200 |
+
+The input was `experiments/recognition/results/member_b_submission_data_flows.p`.
+
+**What was varied.** We varied only FlowPrint's activity-correlation window (`-w`) from 30 seconds to 10 seconds. This is the "observation window" because it defines the time interval used to correlate destination-cluster activity. We held the following parameters constant:
+
+- Batch length: `-b 300`
+- Correlation threshold: `-c 0.1`
+- Similarity threshold: `-s 0.9`
+
+**Run.** From the NDSS repository root:
+
+```powershell
+python experiments\recognition\preprocess_andrubis_sample.py `
+  --max-apps-per-archive 8 `
+  --max-captures-per-app 1 `
+  --output experiments\recognition\results\member_b_submission_data_flows.p
+```
+
+```powershell
+$env:PYTHONHASHSEED = "0"
+python experiments\recognition\observation_window.py `
+  --load experiments\recognition\results\member_b_submission_data_flows.p `
+  --output experiments\recognition\results\member_b_submission_metrics.csv
+Remove-Item Env:\PYTHONHASHSEED
+```
+
+**Expected output.** The canonical seeded run should produce:
+
+| Split | Window | Accuracy | Weighted F1 | Evaluation flows |
+|---|---:|---:|---:|---:|
+| Validation | 30 s | 78.66% | 75.61% | 164 |
+| Validation | 10 s | 78.66% | 75.61% | 164 |
+| Test | 30 s | 77.50% | 76.78% | 200 |
+| Test | 10 s | 75.00% | 73.15% | 200 |
+
+Reducing the window did not change validation accuracy or weighted F1. On the held-out test set, accuracy decreased by 2.50 percentage points and weighted F1 decreased by 3.63 percentage points.
+
+The metrics come from:
+
+- `experiments/recognition/results/member_b_submission_metrics.csv`
+- `experiments/recognition/results/member_b_submission_metrics.log`
+
+**Self-test.** Run the synthetic protocol check with:
+
+```powershell
+python experiments\recognition\observation_window.py --self-test
+```
+
+The check verifies that the synthetic flows receive disjoint chronological train, validation, and test assignments, that the split covers all eligible flows, and that the baseline window is 30 seconds while the reduced window is 10 seconds. It validates the experiment harness but does not establish FlowPrint accuracy.
 
 ## 7. Experiment 3: Training-set size (Jordan)
 
@@ -162,7 +217,7 @@ Parameters are the paper's defaults: batch 300 s, activity window 30 s, correlat
 | Released script 0.9744, `Flows: 2810` (Table 1, §4.3) | `results/logs/ndss_baseline.log` |
 | 62 apps, 124 captures | `results/used_captures.tsv` |
 | 1,405 flows | `results/logs/ndss_baseline_split.log` (`Number of flows`) |
-| Observation-window results | **TODO (Alex)** |
+| Observation-window results | `experiments/recognition/results/member_b_submission_metrics.csv`, `experiments/recognition/results/member_b_submission_metrics.log` |
 | Training-set-size results | **TODO (Jordan)** |
 
 ## 9. Other files in the repository
@@ -171,7 +226,8 @@ These are kept for completeness and are **not** part of the reported results:
 
 - `prep_andrubis.py`, `run_experiments.py`, `compute_metrics.py`, `results/flows.p`, `results/metrics.csv`: early exploratory runs with the pip `flowprint` package.
 - `experiments/data/processed.p`: the midpoint sanity-check run, on two traces captured on a team member's own laptop (flow metadata only).
-- **TODO (Alex, Jordan):** list any of your files that are not part of the final results.
+- Additional observation-window evidence is kept for completeness but is not part of the canonical final result: `experiments/recognition/results/member_b_32_captures_*`, `member_b_user_data_*`, `member_b_observation_window_processed_p_*`, `member_b_62app_flows_*`, and `member_b_evidence_snapshot_2026-11-24/`.
+- **TODO (Jordan):** list any of your files that are not part of the final results.
 
 ## 10. Known limitations
 
@@ -179,4 +235,5 @@ These are kept for completeness and are **not** part of the reported results:
 - Experiment 1 is a single seeded run (`PYTHONHASHSEED=0`).
 - The three experiments use different splits, so absolute numbers should be compared within an experiment, not across experiments.
 - Unseen-app detection (the proposal's extension) was not run.
-- **TODO (Alex, Jordan):** add the limitations of your experiments.
+- **Observation window (Alex).** This run used 32 bounded, archive-ordered Andrubis captures and 881 retained flows across 30 APK-hash labels. Captures were selected in archive order, and the chronological split was flow-level rather than capture-independent. Labels were APK hashes, incomplete VirusTotal annotations were not used, and only 30-s and 10-s windows were evaluated in one seeded run. The 2.5-point test accuracy decrease is not a capture-independent generalization estimate or a reproduction of the paper's full dataset.
+- **TODO (Jordan):** add the limitations of your experiment.
