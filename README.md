@@ -79,17 +79,20 @@ $env:PYTHONHASHSEED = "0"
 │   │   ├── preprocess_andrubis_sample.py <- Experiment 2: bounded Andrubis archive preprocessing
 │   │   ├── member_b_contribution.md <- Experiment 2 evidence and implementation summary
 │   │   └── observation_window_protocol.md <- Experiment 2 protocol and reproducibility details
-│   └── training_size/               <- Experiment 3 files (TODO Jordan: list them)
+│   └── training_size/               <- Experiment 3 files
+│       ├── train_size.py            <- Experiment 3: training-set-size evaluation
+│       ├── training_size_results.csv <- Experiment 3: validation and test metrics
+│       ├── training_size_run.log    <- Experiment 3: console output
+│       ├── member_c_contribution.md <- Experiment 3 contribution summary
+│       └── README.md                <- Experiment 3 protocol notes
 ├── prep_andrubis_ndss.py            <- Experiment 1: Andrubis captures -> labelled flows
 ├── results/
 │   ├── flows_ndss.p                 <- Experiment 1 input: 1,405 labelled flows (62 apps)
 │   ├── used_captures.tsv            <- exact captures and labels used
 │   └── logs/                        <- Experiment 1 output logs
-└── ...
+└── (other files: see §9)
 ```
 
-
-> **TODO (Jordan):** replace the remaining `...` lines with your files and a one-line purpose for each.
 
 ## 4. Changes to the upstream code
 
@@ -103,8 +106,6 @@ $env:PYTHONHASHSEED = "0"
 | `flowprint/*.py` | Explanatory comments and docstrings | Study notes | No |
 | `experiments/recognition/recognition_split.py` (new) | Copy of `recognition.py` with the three-line early `return` (marked `# TODO remove`) commented out | The released script trains and tests on the same flows | **Yes**: this is the fix behind the reported baseline (see §5) |
 
-
-> **TODO (Jordan):** add a row for any change you made to upstream files. New files you added don't need a row; list them in §3.
 
 ## 5. Experiment 1: Baseline reproduction (Tolu)
 
@@ -201,13 +202,41 @@ The check verifies that the synthetic flows receive disjoint chronological train
 
 ## 7. Experiment 3: Training-set size (Jordan)
 
-> **TODO (Jordan):** fill in each item below.
->
-> - **Question.** One sentence.
-> - **Data.** Input flows file, apps and flows after minimum-flow filtering, the fixed split (e.g. stratified 60/20/20, with counts).
-> - **What was varied.** Training fractions (e.g. 100/75/50/25%, nested) and resulting flow counts.
-> - **Run.** Exact commands from the repository root (e.g. `experiments/training_size/train_size.py ...`), seed settings.
-> - **Expected output.** Table of the numbers in the report (training flows, test accuracy, weighted F1 per fraction), with the file each comes from (e.g. `training_size_results.csv`, `training_size_run.log`).
+**Question.** How does reducing the amount of labelled training traffic affect FlowPrint's app-recognition performance?
+
+**Data.** The input was `results/flows_ndss.p`. After excluding apps with fewer than five flows, 1,386 flows across 56 apps remained. They were split once, stratified by app, into 60/20/20:
+
+| Partition | Flows |
+|---|---:|
+| Training | 831 |
+| Validation | 277 |
+| Test | 278 |
+
+**What was varied.** We varied only the amount of training data: 100%, 75%, 50% and 25% of the training split (831, 623, 416 and 208 flows). The subsets are nested, all 56 apps are represented in each, and the validation and test sets never change. Batch (300 s), window (30 s), correlation threshold (0.1) and similarity threshold (0.9) were held constant.
+
+**Run.** From the repository root:
+
+```powershell
+$env:PYTHONHASHSEED = "0"
+python experiments\training_size\train_size.py `
+  --data results\flows_ndss.p `
+  --seed 0
+```
+
+The reported run loaded the data with a minimal stand-in for the `pyshark` library, so results with the full library have not been checked.
+
+**Expected output.**
+
+| Training data | Training flows | Test accuracy | Test weighted F1 |
+|---|---:|---:|---:|
+| 100% | 831 | 62.23% | 59.45% |
+| 75% | 623 | 55.04% | 54.50% |
+| 50% | 416 | 48.56% | 46.39% |
+| 25% | 208 | 29.50% | 23.56% |
+
+Test accuracy and weighted F1 fell at each reduction in training data, with the largest drop from 50% to 25%.
+
+The metrics come from `experiments/training_size/training_size_results.csv`. Console output is in `experiments/training_size/training_size_run.log`.
 
 ## 8. Where each reported number comes from
 
@@ -218,7 +247,7 @@ The check verifies that the synthetic flows receive disjoint chronological train
 | 62 apps, 124 captures | `results/used_captures.tsv` |
 | 1,405 flows | `results/logs/ndss_baseline_split.log` (`Number of flows`) |
 | Observation-window results | `experiments/recognition/results/member_b_submission_metrics.csv`, `experiments/recognition/results/member_b_submission_metrics.log` |
-| Training-set-size results | **TODO (Jordan)** |
+| Training-set-size results | `experiments/training_size/training_size_results.csv` |
 
 ## 9. Other files in the repository
 
@@ -227,7 +256,7 @@ These are kept for completeness and are **not** part of the reported results:
 - `prep_andrubis.py`, `run_experiments.py`, `compute_metrics.py`, `results/flows.p`, `results/metrics.csv`: early exploratory runs with the pip `flowprint` package.
 - `experiments/data/processed.p`: the midpoint sanity-check run, on two traces captured on a team member's own laptop (flow metadata only).
 - Additional observation-window evidence is kept for completeness but is not part of the canonical final result: `experiments/recognition/results/member_b_32_captures_*`, `member_b_user_data_*`, `member_b_observation_window_processed_p_*`, `member_b_62app_flows_*`, and `member_b_evidence_snapshot_2026-11-24/`.
-- **TODO (Jordan):** list any of your files that are not part of the final results.
+- `experiments/training_size/run_anomaly_*.sh` and `run_recognition_*.sh`: shell scripts for other dataset setups, not used for Experiment 3.
 
 ## 10. Known limitations
 
@@ -236,4 +265,4 @@ These are kept for completeness and are **not** part of the reported results:
 - The three experiments use different splits, so absolute numbers should be compared within an experiment, not across experiments.
 - Unseen-app detection (the proposal's extension) was not run.
 - **Observation window (Alex).** This run used 32 bounded, archive-ordered Andrubis captures and 881 retained flows across 30 APK-hash labels. Captures were selected in archive order, and the chronological split was flow-level rather than capture-independent. Labels were APK hashes, incomplete VirusTotal annotations were not used, and only 30-s and 10-s windows were evaluated in one seeded run. The 2.5-point test accuracy decrease is not a capture-independent generalization estimate or a reproduction of the paper's full dataset.
-- **TODO (Jordan):** add the limitations of your experiment.
+- **Training-set size (Jordan).** This run used 56 apps, one data split and one hash seed (both 0). The split was flow-level rather than capture-independent, so flows from one capture may appear in both training and test.
