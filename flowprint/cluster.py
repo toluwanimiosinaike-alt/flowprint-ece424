@@ -236,6 +236,8 @@ class Cluster(object):
         self.min_samples = min_samples
 
         # Set samples
+        #_Cluster_.samples is a list.
+        #Cluster.samples is a NumPy array.
         self.samples = np.zeros((0))
 
         # Initialise counter
@@ -243,9 +245,21 @@ class Cluster(object):
 
         # For each slice: Dictionary of known slice -> cluster
         self.dict_destination = dict()
+        #self.dict_certificate maps each TLS certificate (the key)
+        # to the cluster object whose flows have that certificate (the value).
         self.dict_certificate = dict()
+        #self.dict_certificate maps each destination - (IP, port) tuples.
+        # to the cluster object whose flows have that destination
+
+        #It lets you create a Cluster either empty
+        # or pre-filled from a saved file
+
+        #load is an optional parameter that defaults to None
+        #If you pass it, it should be a file path to a JSON file saved earlier.
 
         if load is not None:
+            #self.load(load) calls the class's load method
+            # and passes it that path.
             self.load(load)
 
     ########################################################################
@@ -269,42 +283,80 @@ class Cluster(object):
                 Returns self as object
             """
         # Add X to samples
+        #np.concatenate takes a tuple of arrays
+        # and returns a new array with the second array's elements appended after the first's.
         self.samples = np.concatenate((self.samples, X))
         y = np.zeros(len(X)) if y is None else y
 
         # Loop over all samples in X
         for sample, label in zip(X, y):
+        #zip pairs up items from two lists by position.
+        # It takes the 1st item of each, then the 2nd of each, and so on:
+
+        #On each pass, zip hands the loop a pair (flow, label),
+        # and sample, label unpacks that pair into two variables.
+
+        #This is where the flows come in.
+        #Retrieving the line certificate/destination for each flow.
+
 
             # Extract values
             certificate = sample.certificate()
             destination = sample.destination()
 
             # Get the number of matching clusters
+            #it's a list of two items, and each item is either a cluster object or None.
+
+            #clusters always has two entries,
+            # one from the certificate lookup and one from the destination lookup,
+            # but they aren't always the same
+
             clusters = [self.dict_certificate.get(certificate),
                         self.dict_destination.get(destination)]
 
             # Case 1: Multiple matches
             # Check for multiple matching slices
             if all(c is not None for c in clusters):
+            #If every item in clusters is an actual cluster
 
                 # Case 1a: All cases point to the same cluster
                 if all(c == clusters[0] for c in clusters):
+                # if every item in clusters is the same as the first cluster
                     # Set the cluster to that one cluster
                     cluster = clusters[0]
 
                 # Case 1b: Some cases point to a different cluster
+                #One flow links two clusters together
+
+                # When looking at a single flow, its certificate, might say
+                #I belong to cluster A, while its destination might say I belong
+                #to cluster B. fit() concludes that cluster A and B were the same service all
+                # along
                 else:
                     # Create new cluster
                     cluster = self.new_cluster()
                     # For each slice
                     for c in clusters:
                         # Add samples from old cluster to new cluster
+                        #Essentially merges all the clusters in clusters.
                         cluster.merge(c)
                         # Reset dictionaries to point to new cluster
+
                         for value in c.certificates:
+                        #When the current flow's certificate and
+                        # destination map to two different clusters,
+                        # those clusters are merged, and
+                        # every certificate from both is re-pointed to the merged cluster.
                             if value is not None:
+                                #creates a new key-value pair.
                                 self.dict_certificate[value] = cluster
+
+
                         for value in c.destinations:
+                            # When the current flow's certificate and
+                            # destination map to two different clusters,
+                            # those clusters are merged, and
+                            # every destination from both is re-pointed to the merged cluster.
                             if value is not None:
                                 self.dict_destination[value] = cluster
 
@@ -312,10 +364,20 @@ class Cluster(object):
             else:
                 # Check for matching cluster or create a new one
                 cluster = [c for c in clusters if c] or [self.new_cluster()]
+                #Left side: For each c in clusters, if c is truthy (not None),
+                # put c in the new list.
+
+                #Right side: The right side of the or only takes effect when
+                # both entries are None, because only then is the filtered list empty:
+
                 # Get matching cluster
                 cluster = cluster[0]
+                #The next line takes the single item out of the list:
 
             # Add datapoint to cluster
+            # Whatever cluster the if/else ended up with,
+            # We update it with sample and label of this iteration.
+
             cluster.add(sample, label)
             # Point dictionaries to new cluster
             if certificate is not None:
@@ -341,6 +403,7 @@ class Cluster(object):
                 samples. Has a value of -1 if no cluster could be matched.
             """
         # Predict each item and return
+        #returns a list, containing the cluster that each flow belongs to.
         return np.array([self.predict_single(x) for x in X])
 
     def fit_predict(self, X):
@@ -357,6 +420,10 @@ class Cluster(object):
                 Labels of cluster corresponding to cluster of fitted
                 samples. Has a value of -1 if no cluster could be matched.
             """
+        #.fit() groups the flows into clusters and builds the
+        # certificate → cluster and destination → cluster dictionaries.
+        # .predict() uses those dictionaries to return the cluster ID for each flow,
+        # or -1 if none matches.
         return self.fit(X).predict(X)
 
     ########################################################################
@@ -374,10 +441,25 @@ class Cluster(object):
         clusters  = set(self.dict_certificate.values())
         clusters |= set(self.dict_destination.values())
         return clusters
+        # It takes every cluster from the certificate dictionary
+        # and every cluster from the destination dictionary.
+        # |= combines the two sets. Because it's a set,
+        # a cluster that appears in both dictionaries (or under several keys) is only counted once.
 
     def get_cluster_dict(self):
         """Return a dictionary of id -> cluster."""
         return {c.identifier: c for c in self.get_clusters()}
+        # It builds a dictionary that maps each cluster's ID number to the cluster object,
+        # so you can look a cluster up by its ID.
+
+        # Step 2: {c.identifier: c for c in ...}
+        # This is a dictionary comprehension, the dictionary version of a list comprehension. The format is {key: value for item in collection}.
+        #
+        # For each cluster c:
+        #
+        # key = c.identifier, its ID number
+        # value = c, the cluster object itself
+        #
 
     def get_cluster_info(self):
         """Return a dictionary with cluster info."""
@@ -411,6 +493,9 @@ class Cluster(object):
     ########################################################################
 
     def save(self, outfile):
+        #save writes the clusterer's flows to a JSON file
+        # so the clusterer can be rebuilt later.
+
         """Saves cluster object to json file.
 
             Parameters
@@ -418,13 +503,26 @@ class Cluster(object):
             outfile : string
                 Path to json file in which to store the cluster object.
             """
+
         # Create output
+        #It's a dictionary being built
+        #two keys each paired with a value
         output = {"min_samples": self.min_samples,
                   "samples"    : self.samples.tolist()}
 
         # Write to json file
+
+        #as gives a name to the thing the with statement opened
+        #The with block also closes the file automatically
+        #when the block ends.
+
+        #open(path, 'w') opens the file in write mode
+        # ('w' creates the file, or erases it if it already exists)
         with open(outfile, 'w') as outfile:
             json.dump(output, outfile)
+            #The file is just the flat list of every flow,
+            # plus min_samples in the NDSS version.
+            # There's nothing about which cluster each flow belongs to
 
 
     def load(self, infile):
@@ -452,8 +550,13 @@ class Cluster(object):
                 Copy of self.
             """
         # Initialise result
+        #clusterer object is created with a min_samples size
         result = Cluster(self.min_samples)
+
         # Fit result with given samples
+
+        #Clusterer fit method is called on the result
+        #clusterer and that object is returned.
         result.fit(self.samples)
         # Return result
         return result
