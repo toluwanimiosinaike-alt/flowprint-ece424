@@ -1,75 +1,182 @@
-# FlowPrint Baseline: ECE 424 Midpoint
+# N05 – Stress-Testing FlowPrint: Artifact
 
-**Team:** Tolu Osinaike, Alex Tornopsky, Jordan Furtado. **This part:** Tolu Osinaike (baseline reproduction and dataset preparation)
+**Course:** ECE 424, Fall 2026, Rutgers University
+**Team:** Tolu Osinaike, Alex Tornopsky, Jordan Furtado
+**Paper:** T. van Ede et al., "FlowPrint: Semi-Supervised Mobile-App Fingerprinting on Encrypted Network Traffic," NDSS 2020. doi: [10.14722/ndss.2020.24412](https://doi.org/10.14722/ndss.2020.24412) · [PDF](https://www.ndss-symposium.org/wp-content/uploads/2020/02/24412-paper.pdf)
 
-This repository runs the original FlowPrint code from the authors' NDSS branch
-(van Ede et al., NDSS 2020, upstream commit `8e088db`), with small fixes so that it runs on current software.
+This archive contains the code, environment details, run commands and logs behind every number in our final report. It has three experiments:
 
-## 1. Setup
+| # | Experiment | Owner | Section |
+|---|---|---|---|
+| 1 | Baseline reproduction and dataset preparation | Tolu Osinaike | [§5](#5-experiment-1-baseline-reproduction-tolu) |
+| 2 | Observation window | Alex Tornopsky | [§6](#6-experiment-2-observation-window-alex) |
+| 3 | Training-set size | Jordan Furtado | [§7](#7-experiment-3-training-set-size-jordan) |
 
-```
-pip install pyshark scikit-learn numpy networkx cryptography matplotlib pandas
-```
-Wireshark/tshark is needed only to preprocess new pcap files (install from wireshark.org with **TShark** checked).
+> **TO DO before zipping:** every block marked **TODO** must be filled in or deleted. Search this file for `TODO`.
 
-## 2. Run (from the repository root)
+---
 
-```
-# App recognition (the baseline run)
-python experiments/recognition/recognition.py -l experiments/data/processed.p -k 1
+## 1. Version and sources
 
-# Unseen-app detection (not yet verified)
-python experiments/anomaly/anomaly.py -l experiments/data/processed.p -k 1
+| Item | Location and version |
+|---|---|
+| This artifact | https://github.com/toluwanimiosinaike-alt/flowprint-ece424, branch `NDSS`, tag `n05-final` (commit hash: see the submission form, or run `git rev-parse n05-final`) |
+| Upstream code | https://github.com/Thijsvanede/FlowPrint, branch `NDSS`, commit `8e088db` (the authors' own README is there) |
+| Dataset | Andrubis subset linked in the authors' [`datasets/README.md`](https://github.com/Thijsvanede/FlowPrint/blob/master/datasets/README.md): https://drive.google.com/drive/folders/1IXa3IJS9zJS4vggpyU7yda8f7jZjz4gB (not redistributed here) |
+| License | Upstream FlowPrint code is MIT-licensed (`LICENSE`); our additions follow the same license |
 
-# Preprocess new pcaps (optional). Put each app's files in experiments/data/<app>/; the folder name is the label.
-python flowprint\main.py -f (Get-ChildItem experiments\data\*\*.pcap).FullName -s experiments\data\processed.p
-```
-All runs use the paper's default parameters: batch 300 s, window 30 s, correlation 0.1, similarity 0.9.
+The tag `n05-final` marks the exact commit this ZIP was built from (a README cannot contain the hash of the commit it is part of). To rebuild the ZIP:
 
-## 3. Code changes
-
-| File | Problem | Fix |
-|---|---|---|
-| `flowprint/reader.py` | pyshark fails on newer Python ("no current event loop") | Create the event loop explicitly |
-| `flowprint/reader.py` | Packet layers read by position caused crashes on ICMP packets; the `SSL` layer name is outdated | Look up IP/TCP/UDP layers by name, skip ICMP, check for `TLS` |
-| `experiments/recognition/jaccard.py` | Imports `tcluster`, an unpublished library | Removed the unused import |
-| `flowprint/preprocessor.py` | Read errors were hidden | Print the full traceback |
-| `experiments/recognition/recognition.py` | An early `return` marked `# TODO remove` evaluated on the training data | Commented it out so the train/test split runs; use `-k 1`, because `-k` ≥ 2 crashes on current scikit-learn |
-
-## 4. Protocol
-
-- **Dataset:** two traces we captured on a team member's own laptop on 2026-11-05 (Spotify web player, YouTube),
-  with 1,490 flows in total (429 / 1,061). Raw pcaps are not shared for privacy reasons; `processed.p` contains
-  only flow metadata. The paper comparison will use a research dataset subset (ReCon, Cross Platform or Andrubis).
-- **Environment:** Windows `<…>`, Python 3.15.`<…>`, tshark 4.6.9, CPU only. Package versions are in `logs/environment.txt`.
-- **Seed:** the train/test split uses `random_state = 0`. Fingerprinting has no random components, so runs are
-  deterministic.
-- **Splits:** a random 67% train / 33% test split at the flow level. There is no validation split yet; parameter
-  tuning will use a validation set taken from the training portion only, and the test set stays untouched.
-
-## 5. Baseline run and sanity check
-
-**Baseline run** (`logs/recognition_split.log`):
-```
-<paste the output of the -k 1 run here>
+```powershell
+git archive --format=zip -o N05_artifact.zip n05-final
 ```
 
-**Sanity check: does the evaluation hold out test data?** Our first run, with the unmodified code
-(`logs/recognition_baseline.log`), scored 1.0 on everything. But it reported `Flows: 2980`, exactly 2 × 1,490, and
-the test support covered all 1,490 flows. So the training and test sets were identical. The code confirmed it: the
-`# TODO remove` early return passes the full dataset as both. After the fix, the test set is a held-out 33%.
+## 2. Environment
 
-Even with a correct split, a high score here is expected. There are only two apps, recorded in separate sessions,
-from desktop browsers. This dataset shows that the pipeline works, not how accurate FlowPrint is.
+All experiments ran CPU-only on a laptop. No GPU or cloud resources are needed.
 
-## 6. Fallback trace
+| Item | Version |
+|---|---|
+| OS | Windows 11 (64-bit) |
+| CPU / RAM | Intel i7-1255U, 16 GB |
+| Python | 3.15.1 |
+| tshark (Wireshark) | 4.6.9 (only needed to convert raw captures; not needed to rerun from the included `.p` files) |
+| Python packages | see `requirements_n05.txt` |
 
-If our later snapshot is missing or invalid, use the baseline run above:
-`experiments/data/processed.p` (SHA-256 `<…>`) and `logs/recognition_split.log` (SHA-256 `<…>`), Git tag
-`midpoint-fallback`. These files will not be changed after the midpoint.
+Install:
 
-## 7. Evidence
+```powershell
+pip install -r requirements_n05.txt
+# Only if you convert raw captures: install Wireshark (with TShark), then
+$env:Path += ";C:\Program Files\Wireshark"
+tshark --version
+```
 
-- **Commits:** one per fix in section 3, plus the dataset, logs and this README.
-- **Logs:** `recognition_baseline.log` (original code, train = test), `recognition_split.log` (fixed baseline),
-  `environment.txt`.
+> **TODO (Tolu):** create `requirements_n05.txt` with the exact versions used, from the environment that ran the experiments:
+> `pip freeze > requirements_n05.txt`
+> The upstream `requirements.txt` pins old versions (e.g. `numpy==1.22.0`, `scikit_learn==0.23.2`) that do not match our Python 3.15 environment, so it is not the right file to install from.
+>
+> **TODO (Alex, Jordan):** if you ran on a different machine or Python version, add a row for your setup.
+
+**Reproducibility setting.** FlowPrint's clustering iterates over Python sets, whose order depends on Python's hash seed. Set it before every run to get the reported numbers exactly:
+
+```powershell
+$env:PYTHONHASHSEED = "0"
+```
+
+## 3. Repository layout
+
+```
+.
+├── README.md                        <- this file (the only README)
+├── LICENSE                          <- upstream MIT license
+├── flowprint/                       <- FlowPrint core code (upstream, with fixes in §4)
+├── experiments/
+│   ├── recognition/
+│   │   ├── recognition.py           <- authors' recognition script, unchanged except as noted in §4
+│   │   ├── recognition_split.py     <- Experiment 1: recognition with the train/test split restored
+│   │   └── ...                      <- Experiment 2 files (TODO Alex: list them)
+│   └── training_size/               <- Experiment 3 files (TODO Jordan: list them)
+├── prep_andrubis_ndss.py            <- Experiment 1: Andrubis captures -> labelled flows
+├── results/
+│   ├── flows_ndss.p                 <- Experiment 1 input: 1,405 labelled flows (62 apps)
+│   ├── used_captures.tsv            <- exact captures and labels used
+│   └── logs/                        <- Experiment 1 output logs
+└── ...
+```
+
+> **TODO (Alex, Jordan):** replace the `...` lines with your files and a one-line purpose for each.
+
+## 4. Changes to the upstream code
+
+| File | Change | Why | Affects results? |
+|---|---|---|---|
+| `flowprint/reader.py` | Create the asyncio event loop explicitly | pyshark fails on current Python ("no current event loop") | No (compatibility) |
+| `flowprint/reader.py` | Read IP/TCP/UDP layers by name, skip ICMP, check for `TLS` instead of `SSL` | Reading layers by position crashed on ICMP packets; `SSL` is the old layer name | Only lets the code run on current tshark |
+| `experiments/recognition/jaccard.py` | Removed the import of `tcluster` | Unpublished library, not used | No |
+| `flowprint/preprocessor.py` | Print the full traceback on read errors | Errors were hidden | No |
+| `flowprint/split.py` | `Splitter.split_labels()`: `np.unique(labels)` → `np.unique(y)` | Undefined name (`NameError`) | No: not called by any reported run |
+| `flowprint/*.py` | Explanatory comments and docstrings | Study notes | No |
+| `experiments/recognition/recognition_split.py` (new) | Copy of `recognition.py` with the three-line early `return` (marked `# TODO remove`) commented out | The released script trains and tests on the same flows | **Yes**: this is the fix behind the reported baseline (see §5) |
+
+> **TODO (Alex, Jordan):** add a row for any change you made to upstream files. New files you added don't need a row; list them in §3.
+
+## 5. Experiment 1: Baseline reproduction (Tolu)
+
+**Question.** Does FlowPrint's app recognition reproduce on an Andrubis subset with the authors' NDSS code?
+
+**Data.** 62 Andrubis apps, 2 sandbox runs each (124 captures), 1,405 flows. Captures are stored as `experiments/data/Andrubis/<app hash>/<run hash>/allowed_traffic.dump`; because every capture has the same file name, each is labelled by its top-level app-hash folder. The download did not include the authors' `appdict.p` / `vt.p`, so labels are hashes, not app names. Exact files and labels: `results/used_captures.tsv`.
+
+**Run (about 1 minute, from the repository root):**
+
+```powershell
+# Optional: rebuild the flows from raw captures (needs tshark and the Andrubis download)
+python prep_andrubis_ndss.py experiments\data\Andrubis results\flows_ndss.p --max-apps 62
+
+cd experiments\recognition
+$env:PYTHONHASHSEED = "0"
+# Baseline with the train/test split restored (the reported result)
+python recognition_split.py -l ..\..\results\flows_ndss.p -b 300 -w 30 -c 0.1 -s 0.9 -k 1
+# Script as released (trains and tests on the same flows)
+python recognition.py       -l ..\..\results\flows_ndss.p -b 300 -w 30 -c 0.1 -s 0.9 -k 1
+cd ..\..
+```
+
+Parameters are the paper's defaults: batch 300 s, activity window 30 s, correlation 0.1, similarity 0.9. Use `-k 1`; `-k` ≥ 2 fails on current scikit-learn.
+
+**Expected output.**
+
+| Run | `Flows:` line | Accuracy | Precision | Recall | F1 | Log |
+|---|---|---|---|---|---|---|
+| `recognition_split.py` | 1405 | 0.7328 | 0.7291 | 0.7328 | 0.7189 | `results/logs/ndss_baseline_split.log`, repeat in `ndss_baseline_split_check.log` |
+| `recognition.py` (as released) | 2810 | 0.9744 | 0.9755 | 0.9744 | 0.9745 | `results/logs/ndss_baseline.log` (run without a fixed seed) |
+
+`Flows: 2810` = 2 × 1,405 shows that the released script uses every flow for both training and testing. The paper reports 0.5871 accuracy on Andrubis (apps with ≥1 flow, Table IV). Our 0.7328 is higher mainly because we choose among 62 apps rather than thousands and the script trains on 67% of flows rather than 50%; it is inside the paper's own Andrubis range across minimum-flow filters (0.503 to 0.811).
+
+## 6. Experiment 2: Observation window (Alex)
+
+> **TODO (Alex):** fill in each item below.
+>
+> - **Question.** One sentence.
+> - **Data.** Which flows (file, count, apps); how they were split (e.g. chronological 60/20/20 train/validation/test, with counts).
+> - **What was varied.** Which parameter (activity window `-w` and/or batch length `-b`) and its values. Say which one counts as the "observation window" and why.
+> - **Run.** Exact commands from the repository root, including `$env:PYTHONHASHSEED` if used.
+> - **Expected output.** Table of the numbers in the report (test and validation accuracy and weighted F1 per setting), with the log file each comes from.
+> - **Self-test.** What the synthetic split self-test checks and the command to run it.
+
+## 7. Experiment 3: Training-set size (Jordan)
+
+> **TODO (Jordan):** fill in each item below.
+>
+> - **Question.** One sentence.
+> - **Data.** Input flows file, apps and flows after minimum-flow filtering, the fixed split (e.g. stratified 60/20/20, with counts).
+> - **What was varied.** Training fractions (e.g. 100/75/50/25%, nested) and resulting flow counts.
+> - **Run.** Exact commands from the repository root (e.g. `experiments/training_size/train_size.py ...`), seed settings.
+> - **Expected output.** Table of the numbers in the report (training flows, test accuracy, weighted F1 per fraction), with the file each comes from (e.g. `training_size_results.csv`, `training_size_run.log`).
+
+## 8. Where each reported number comes from
+
+| Report item | File |
+|---|---|
+| Baseline accuracy 0.7328 (Table 1) | `results/logs/ndss_baseline_split.log` |
+| Released script 0.9744, `Flows: 2810` (Table 1, §4.3) | `results/logs/ndss_baseline.log` |
+| 62 apps, 124 captures | `results/used_captures.tsv` |
+| 1,405 flows | `results/logs/ndss_baseline_split.log` (`Number of flows`) |
+| Observation-window results | **TODO (Alex)** |
+| Training-set-size results | **TODO (Jordan)** |
+
+## 9. Other files in the repository
+
+These are kept for completeness and are **not** part of the reported results:
+
+- `prep_andrubis.py`, `run_experiments.py`, `compute_metrics.py`, `results/flows.p`, `results/metrics.csv`: early exploratory runs with the pip `flowprint` package.
+- `experiments/data/processed.p`: the midpoint sanity-check run, on two traces captured on a team member's own laptop (flow metadata only).
+- **TODO (Alex, Jordan):** list any of your files that are not part of the final results.
+
+## 10. Known limitations
+
+- 62 Andrubis apps, against thousands in the paper. The Andrubis captures are not included; rerunning from raw captures needs the download linked in §1.
+- Experiment 1 is a single seeded run (`PYTHONHASHSEED=0`).
+- The three experiments use different splits, so absolute numbers should be compared within an experiment, not across experiments.
+- Unseen-app detection (the proposal's extension) was not run.
+- **TODO (Alex, Jordan):** add the limitations of your experiments.
