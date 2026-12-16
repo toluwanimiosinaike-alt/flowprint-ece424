@@ -12,8 +12,6 @@ This archive contains the code, environment details, run commands and logs behin
 | 2 | Observation window | Alex Tornopsky | [§6](#6-experiment-2-observation-window-alex) |
 | 3 | Training-set size | Jordan Furtado | [§7](#7-experiment-3-training-set-size-jordan) |
 
-> **TO DO before zipping:** every block marked **TODO** must be filled in or deleted. Search this file for `TODO`.
-
 ---
 
 ## 1. Version and sources
@@ -51,11 +49,6 @@ pip install -r requirements_n05.txt
 $env:Path += ";C:\Program Files\Wireshark"
 tshark --version
 ```
-
-> **TODO (Tolu):** create `requirements_n05.txt` with the exact versions used, from the environment that ran the experiments:
-> `pip freeze > requirements_n05.txt`
-> The upstream `requirements.txt` pins old versions (e.g. `numpy==1.22.0`, `scikit_learn==0.23.2`) that do not match our Python 3.15 environment, so it is not the right file to install from.
->
 The observation-window experiment was also prepared in a separate Python 3.13 environment. Alex's setup used Python 3.13.14 with the dependencies pinned in `requirements-member-b.txt`; TShark 4.6.9 was used for bounded archive preprocessing. The reported canonical metrics used `PYTHONHASHSEED=0`.
 
 **Reproducibility setting.** FlowPrint's clustering iterates over Python sets, whose order depends on Python's hash seed. Set it before every run to get the reported numbers exactly:
